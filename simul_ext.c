@@ -27,8 +27,21 @@ void LeeSuperBloque(EXT_SIMPLE_SUPERBLOCK *psup) {
     printf("Tamano de bloque: %u\n", psup->s_block_size);
 }
 
-int BuscaFich(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, 
-              char *nombre);
+int BuscaFich(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombre) {
+    (void)inodos;
+    if (nombre == NULL || nombre[0] == '\0') {
+        return -1;
+    }
+
+    for (int i = 0; i < MAX_FICHEROS; i++) {
+        if (directorio[i].dir_inodo != NULL_INODO &&
+            directorio[i].dir_nfich[0] != '\0' &&
+            strcmp(directorio[i].dir_nfich, nombre) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
 void Directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos) {
     for (int i = 0; i < MAX_FICHEROS; i++) {
         unsigned short n_inodo = directorio[i].dir_inodo;
