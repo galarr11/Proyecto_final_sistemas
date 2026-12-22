@@ -6,8 +6,27 @@
 #define LONGITUD_COMANDO 100
 
 void Printbytemaps(EXT_BYTE_MAPS *ext_bytemaps);
-int ComprobarComando(char *strcomando, char *orden, char *argumento1, char *argumento2);
-void LeeSuperBloque(EXT_SIMPLE_SUPERBLOCK *psup);
+int ComprobarComando(char *strcomando, char *orden, char *argumento1, char *argumento2) {
+    orden[0] = '\0';
+    argumento1[0] = '\0';
+    argumento2[0] = '\0';
+
+    int n = sscanf(strcomando, "%99s %99s %99s", orden, argumento1, argumento2);
+    if (n <= 0) {
+        return 1;
+    }
+    return 0;
+}
+
+void LeeSuperBloque(EXT_SIMPLE_SUPERBLOCK *psup) {
+    printf("Inodos libres: %u\n", psup->s_free_inodes_count);
+    printf("Bloques libres: %u\n", psup->s_free_blocks_count);
+    printf("Total inodos: %u\n", psup->s_inodes_count);
+    printf("Total bloques: %u\n", psup->s_blocks_count);
+    printf("Primer bloque de datos: %u\n", psup->s_first_data_block);
+    printf("Tamano de bloque: %u\n", psup->s_block_size);
+}
+
 int BuscaFich(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, 
               char *nombre);
 void Directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos) {
