@@ -38,8 +38,33 @@ int Renombrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
     return 0;
 }
 
-int Imprimir(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, 
-             EXT_DATOS *memdatos, char *nombre);
+int Imprimir(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
+             EXT_DATOS *memdatos, char *nombre) {
+    int idx = BuscaFich(directorio, inodos, nombre);
+    if (idx == -1) {
+        printf("ERROR: No existe el fichero %s\n", nombre);
+        return -1;
+    }
+
+    unsigned short n_inodo = directorio[idx].dir_inodo;
+    EXT_SIMPLE_INODE inodo = inodos->blq_inodos[n_inodo];
+    unsigned int restante = inodo.size_fichero;
+
+    for (int i = 0; i < MAX_NUMS_BLOQUE_INODO && restante > 0; i++) {
+        unsigned short bloque = inodo.i_nbloque[i];
+        if (bloque == NULL_BLOQUE) {
+            continue;
+        }
+
+        size_t a_leer = restante < SIZE_BLOQUE ? restante : SIZE_BLOQUE;
+        fwrite(memdatos[bloque - PRIM_BLOQUE_DATOS].dato, 1, a_leer, stdout);
+        restante -= (unsigned int)a_leer;
+    }
+
+    printf("\n");
+    return 0;
+}
+
 int Borrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
            EXT_BYTE_MAPS *bytemaps, EXT_SIMPLE_SUPERBLOCK *superbloque,
            char *nombre, FILE *fich) {
