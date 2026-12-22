@@ -45,8 +45,19 @@ int main()
      int grabardatos;
      FILE *fent;
      
-     // Lectura del fichero completo de una sola vez
-     ...
+     fent = fopen("particion.bin", "r+b");
+    if (fent == NULL) {
+        perror("ERROR: No se pudo abrir particion.bin");
+        return 1;
+    }
+
+    size_t leidos = fread(datosfich, SIZE_BLOQUE, MAX_BLOQUES_PARTICION, fent);
+    if (leidos != MAX_BLOQUES_PARTICION) {
+        fprintf(stderr, "ERROR: Lectura incompleta de particion.bin (%zu/%d bloques)\n",
+                leidos, MAX_BLOQUES_PARTICION);
+        fclose(fent);
+        return 1;
+    }
      
      fent = fopen("particion.bin","r+b");
      fread(&datosfich, SIZE_BLOQUE, MAX_BLOQUES_PARTICION, fent);    
@@ -69,7 +80,7 @@ int main()
             Directorio(&directorio,&ext_blq_inodos);
             continue;
             }
-         ...
+         
          // Escritura de metadatos en comandos rename, remove, copy     
          Grabarinodosydirectorio(&directorio,&ext_blq_inodos,fent);
          GrabarByteMaps(&ext_bytemaps,fent);
