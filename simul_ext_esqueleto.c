@@ -14,10 +14,42 @@ void Directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos);
 int Renombrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, 
               char *nombreantiguo, char *nombrenuevo);
 int Imprimir(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, 
-             EXT_DATOS *memdatos, char *nombre)
+             EXT_DATOS *memdatos, char *nombre);
 int Borrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
-           EXT_BYTE_MAPS *ext_bytemaps, EXT_SIMPLE_SUPERBLOCK *ext_superblock,
-           char *nombre,  FILE *fich);
+           EXT_BYTE_MAPS *bytemaps, EXT_SIMPLE_SUPERBLOCK *superbloque,
+           char *nombre, FILE *fich) {
+    int idx = BuscaFich(directorio, inodos, nombre);
+    if (idx == -1) {
+        printf("ERROR: No existe el fichero %s\n", nombre);
+        return -1;
+    }
+
+    unsigned int n_inodo = directorio[idx].dir_inodo;
+    EXT_SIMPLE_INODE *inodo = &inodos->blq_inodos[n_inodo];
+
+    for (int i = 0; i < MAX_NUMS_BLOQUE_INODO; i++) {
+        unsigned short bloque = inodo->i_nbloque[i];
+        if (bloque != NULL_BLOQUE) {
+            bytemaps->bmap_bloques[bloque] = 0;
+            inodo->i_nbloque[i] = NULL_BLOQUE;
+            if (superbloque != NULL) {
+                superbloque->s_free_blocks_count++;
+            }
+        }
+    }
+
+    inodo->size_fichero = 0;
+    bytemaps->bmap_inodos[n_inodo] = 0;
+    if (superbloque != NULL) {
+        superbloque->s_free_inodes_count++;
+    }
+
+    directorio[idx].dir_inodo = NULL_INODO;
+    directorio[idx].dir_nfich[0] = '\0';
+
+    (void)fich; 
+    return 0;
+}
 
 int Copiar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
            EXT_BYTE_MAPS *bytemaps, EXT_SIMPLE_SUPERBLOCK *superbloque,
