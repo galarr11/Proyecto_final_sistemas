@@ -11,8 +11,33 @@ void LeeSuperBloque(EXT_SIMPLE_SUPERBLOCK *psup);
 int BuscaFich(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, 
               char *nombre);
 void Directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos);
-int Renombrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, 
-              char *nombreantiguo, char *nombrenuevo);
+
+int Renombrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
+              char *nombreantiguo, char *nombrenuevo) {
+    (void)inodos;
+
+    if (nombreantiguo == NULL || nombrenuevo == NULL ||
+        nombreantiguo[0] == '\0' || nombrenuevo[0] == '\0') {
+        printf("ERROR: Nombre no valido\n");
+        return -1;
+    }
+
+    int idx_ant = BuscaFich(directorio, inodos, nombreantiguo);
+    if (idx_ant == -1) {
+        printf("ERROR: No existe el fichero %s\n", nombreantiguo);
+        return -1;
+    }
+
+    if (BuscaFich(directorio, inodos, nombrenuevo) != -1) {
+        printf("ERROR: Ya existe un fichero llamado %s\n", nombrenuevo);
+        return -1;
+    }
+
+    strncpy(directorio[idx_ant].dir_nfich, nombrenuevo, LEN_NFICH - 1);
+    directorio[idx_ant].dir_nfich[LEN_NFICH - 1] = '\0';
+    return 0;
+}
+
 int Imprimir(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, 
              EXT_DATOS *memdatos, char *nombre);
 int Borrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
