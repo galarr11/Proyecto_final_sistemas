@@ -10,7 +10,26 @@ int ComprobarComando(char *strcomando, char *orden, char *argumento1, char *argu
 void LeeSuperBloque(EXT_SIMPLE_SUPERBLOCK *psup);
 int BuscaFich(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, 
               char *nombre);
-void Directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos);
+void Directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos) {
+    for (int i = 0; i < MAX_FICHEROS; i++) {
+        unsigned short n_inodo = directorio[i].dir_inodo;
+        if (n_inodo == NULL_INODO || directorio[i].dir_nfich[0] == '\0') {
+            continue;
+        }
+
+        EXT_SIMPLE_INODE inodo = inodos->blq_inodos[n_inodo];
+        printf("%-20s inodo:%2u  tam:%6u  bloques:",
+               directorio[i].dir_nfich, n_inodo, inodo.size_fichero);
+
+        for (int b = 0; b < MAX_NUMS_BLOQUE_INODO; b++) {
+            if (inodo.i_nbloque[b] != NULL_BLOQUE) {
+                printf(" %u", inodo.i_nbloque[b]);
+            }
+        }
+        printf("\n");
+    }
+}
+
 
 int Renombrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
               char *nombreantiguo, char *nombrenuevo) {
