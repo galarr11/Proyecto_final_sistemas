@@ -5,7 +5,20 @@
 
 #define LONGITUD_COMANDO 100
 
-void Printbytemaps(EXT_BYTE_MAPS *ext_bytemaps);
+void Printbytemaps(EXT_BYTE_MAPS *ext_bytemaps) {
+    printf("Bytemap inodos (primeros %d): ", MAX_INODOS);
+    for (int i = 0; i < MAX_INODOS; i++) {
+        printf("%u ", ext_bytemaps->bmap_inodos[i]);
+    }
+    printf("\n");
+
+    printf("Bytemap bloques (primeros %d): ", MAX_BLOQUES_PARTICION);
+    for (int i = 0; i < MAX_BLOQUES_PARTICION; i++) {
+        printf("%u ", ext_bytemaps->bmap_bloques[i]);
+    }
+    printf("\n");
+}
+
 int ComprobarComando(char *strcomando, char *orden, char *argumento1, char *argumento2) {
     orden[0] = '\0';
     argumento1[0] = '\0';
