@@ -294,11 +294,6 @@ static void liberar_bloques_parciales_copiar(EXT_BYTE_MAPS *bytemaps,
     inodo->size_fichero = 0;
 }
 
-
-
-
-
-
 void Grabarinodosydirectorio(EXT_ENTRADA_DIR *directorio,
                              EXT_BLQ_INODOS *inodos, FILE *fich) {
     if (fich == NULL || directorio == NULL || inodos == NULL) {
