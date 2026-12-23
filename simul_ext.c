@@ -171,7 +171,7 @@ int ComprobarComando(char *strcomando, char *orden, char *argumento1, char *argu
     return 0;
 }
 
-/* Stubs temporales */
+//Stubs temporales 
 void LeeSuperBloque(EXT_SIMPLE_SUPERBLOCK *psup) {
     printf("Inodos libres: %u\n", psup->s_free_inodes_count);
     printf("Bloques libres: %u\n", psup->s_free_blocks_count);
@@ -318,7 +318,7 @@ int Borrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
     directorio[idx].dir_inodo = NULL_INODO;
     directorio[idx].dir_nfich[0] = '\0';
 
-    (void)fich; // Úsalo si tu Grabarinodosydirectorio o guardado lo necesita
+    (void)fich; 
     return 0;
 }
 
@@ -459,11 +459,11 @@ void Grabarinodosydirectorio(EXT_ENTRADA_DIR *directorio,
         return;
     }
 
-    /* Bloque de inodos (en simul_ext suele ir en el bloque 2) */
+    //Bloque de inodos 
     fseek(fich, (long)(2 * SIZE_BLOQUE), SEEK_SET);
     fwrite(inodos, sizeof(EXT_BLQ_INODOS), 1, fich);
 
-    /* Bloque de directorio (justo después de los inodos, bloque 3) */
+    // Bloque de directorio 
     fseek(fich, (long)(3 * SIZE_BLOQUE), SEEK_SET);
     fwrite(directorio, sizeof(EXT_ENTRADA_DIR), MAX_INODOS, fich);
 
