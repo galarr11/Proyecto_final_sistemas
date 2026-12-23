@@ -1,22 +1,162 @@
-#include<stdio.h>
-#include<string.h>
-#include<ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
 #include "cabeceras.h"
 
 #define LONGITUD_COMANDO 100
 
-void Printbytemaps(EXT_BYTE_MAPS *ext_bytemaps) {
-    printf("Bytemap inodos (primeros %d): ", MAX_INODOS);
-    for (int i = 0; i < MAX_INODOS; i++) {
-        printf("%u ", ext_bytemaps->bmap_inodos[i]);
-    }
-    printf("\n");
+void Printbytemaps(EXT_BYTE_MAPS *ext_bytemaps);
+int ComprobarComando(char *strcomando, char *orden, char *argumento1, char *argumento2);
+void LeeSuperBloque(EXT_SIMPLE_SUPERBLOCK *psup);
+int BuscaFich(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombre);
+void Directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos);
+int Renombrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombreantiguo, char *nombrenuevo);
+int Imprimir(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_DATOS *memdatos, char *nombre);
+int Borrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_BYTE_MAPS *ext_bytemaps,
+           EXT_SIMPLE_SUPERBLOCK *ext_superblock, char *nombre, FILE *fich);
+int Copiar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, EXT_BYTE_MAPS *ext_bytemaps,
+           EXT_SIMPLE_SUPERBLOCK *ext_superblock, EXT_DATOS *memdatos,
+           char *nombreorigen, char *nombredestino, FILE *fich);
+void Grabarinodosydirectorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, FILE *fich);
+void GrabarByteMaps(EXT_BYTE_MAPS *ext_bytemaps, FILE *fich);
+void GrabarSuperBloque(EXT_SIMPLE_SUPERBLOCK *ext_superblock, FILE *fich);
+void GrabarDatos(EXT_DATOS *memdatos, FILE *fich);
 
-    printf("Bytemap bloques (primeros %d): ", MAX_BLOQUES_PARTICION);
-    for (int i = 0; i < MAX_BLOQUES_PARTICION; i++) {
-        printf("%u ", ext_bytemaps->bmap_bloques[i]);
+static int buscar_inodo_libre_copiar(EXT_BYTE_MAPS *bytemaps) {
+    for (int i = 0; i < MAX_INODOS; i++) {
+        if (bytemaps->bmap_inodos[i] == 0) {
+            return i;
+        }
     }
-    printf("\n");
+    return -1;
+}
+
+static int buscar_bloque_libre_copiar(EXT_BYTE_MAPS *bytemaps,
+                                       EXT_SIMPLE_SUPERBLOCK *sb) {
+    int max_blq = (sb != NULL) ? (int)(sb->s_blocks_count - PRIM_BLOQUE_DATOS)
+                               : MAX_BLOQUES_DATOS;
+    for (int i = 0; i < max_blq; i++) {
+        if (bytemaps->bmap_bloques[i] == 0) {
+            return i + PRIM_BLOQUE_DATOS;
+        }
+    }
+    return -1;
+}
+
+static int buscar_hueco_dir_copiar(EXT_ENTRADA_DIR *directorio) {
+    for (int i = 0; i < MAX_INODOS; i++) {
+        if (directorio[i].dir_inodo == NULL_INODO ||
+            directorio[i].dir_nfich[0] == '\0') {
+            return i;
+        }
+    }
+    return -1;
+}
+
+
+static void liberar_bloques_parciales_copiar(EXT_BYTE_MAPS *bytemaps,
+                                             EXT_SIMPLE_SUPERBLOCK *sb,
+                                             EXT_SIMPLE_INODE *inodo) {
+    for (int i = 0; i < MAX_NUMS_BLOQUE_INODO; i++) {
+        unsigned short blq = inodo->i_nbloque[i];
+        if (blq != NULL_BLOQUE) {
+            if (blq >= PRIM_BLOQUE_DATOS) {
+                bytemaps->bmap_bloques[blq - PRIM_BLOQUE_DATOS] = 0;
+            } else {
+                bytemaps->bmap_bloques[blq] = 0;
+            }
+            if (sb != NULL) {
+                sb->s_free_blocks_count++;
+            }
+            inodo->i_nbloque[i] = NULL_BLOQUE;
+        }
+    }
+    inodo->size_fichero = 0;
+}
+
+int main(void) {
+    char comando[LONGITUD_COMANDO];
+    char orden[LONGITUD_COMANDO];
+    char argumento1[LONGITUD_COMANDO];
+    char argumento2[LONGITUD_COMANDO];
+
+    EXT_SIMPLE_SUPERBLOCK ext_superblock;
+    EXT_BYTE_MAPS ext_bytemaps;
+    EXT_BLQ_INODOS ext_blq_inodos;
+    EXT_ENTRADA_DIR directorio[MAX_FICHEROS];
+    EXT_DATOS memdatos[MAX_BLOQUES_DATOS];
+    EXT_DATOS datosfich[MAX_BLOQUES_PARTICION];
+
+    int grabardatos = 0;
+    FILE *fent;
+
+    fent = fopen("particion.bin", "r+b");
+    if (fent == NULL) {
+        perror("ERROR: No se pudo abrir particion.bin");
+        return 1;
+    }
+
+    size_t leidos = fread(datosfich, SIZE_BLOQUE, MAX_BLOQUES_PARTICION, fent);
+    if (leidos != MAX_BLOQUES_PARTICION) {
+        fprintf(stderr, "ERROR: Lectura incompleta de particion.bin (%zu/%d bloques)\n",
+                leidos, MAX_BLOQUES_PARTICION);
+        fclose(fent);
+        return 1;
+    }
+
+    memcpy(&ext_superblock, &datosfich[0], SIZE_BLOQUE);
+    memcpy(&ext_bytemaps, &datosfich[1], SIZE_BLOQUE);
+    memcpy(&ext_blq_inodos, &datosfich[2], SIZE_BLOQUE);
+    memcpy(directorio, &datosfich[3], sizeof(directorio));
+    memcpy(memdatos, &datosfich[PRIM_BLOQUE_DATOS], MAX_BLOQUES_DATOS * SIZE_BLOQUE);
+
+    for (;;) {
+        do {
+            printf(">> ");
+            fflush(stdout);
+            if (fgets(comando, LONGITUD_COMANDO, stdin) == NULL) {
+                printf("\n");
+                strcpy(orden, "salir");
+                break;
+            }
+        } while (ComprobarComando(comando, orden, argumento1, argumento2) != 0);
+
+        if (strcmp(orden, "salir") == 0) {
+            GrabarDatos(memdatos, fent);
+            fclose(fent);
+            return 0;
+        } else if (strcmp(orden, "info") == 0) {
+            LeeSuperBloque(&ext_superblock);
+        } else if (strcmp(orden, "bytemaps") == 0) {
+            Printbytemaps(&ext_bytemaps);
+        } else if (strcmp(orden, "dir") == 0) {
+            Directorio(directorio, &ext_blq_inodos);
+        } else if (strcmp(orden, "rename") == 0) {
+            Renombrar(directorio, &ext_blq_inodos, argumento1, argumento2);
+        } else if (strcmp(orden, "imprimir") == 0) {
+            Imprimir(directorio, &ext_blq_inodos, memdatos, argumento1);
+        } else if (strcmp(orden, "remove") == 0) {
+            Borrar(directorio, &ext_blq_inodos, &ext_bytemaps, &ext_superblock, argumento1, fent);
+            grabardatos = 1;
+        } else if (strcmp(orden, "copy") == 0) {
+            Copiar(directorio, &ext_blq_inodos, &ext_bytemaps, &ext_superblock, memdatos,
+                   argumento1, argumento2, fent);
+            grabardatos = 1;
+        } else {
+            printf("ERROR: Comando ilegal [bytemaps, copy, dir, info, imprimir, rename, remove, salir]\n");
+        }
+
+        if (strcmp(orden, "rename") == 0 || strcmp(orden, "remove") == 0 || strcmp(orden, "copy") == 0) {
+            Grabarinodosydirectorio(directorio, &ext_blq_inodos, fent);
+            GrabarByteMaps(&ext_bytemaps, fent);
+            GrabarSuperBloque(&ext_superblock, fent);
+            if (grabardatos) {
+                GrabarDatos(memdatos, fent);
+                grabardatos = 0;
+            }
+        }
+    }
 }
 
 int ComprobarComando(char *strcomando, char *orden, char *argumento1, char *argumento2) {
@@ -31,6 +171,7 @@ int ComprobarComando(char *strcomando, char *orden, char *argumento1, char *argu
     return 0;
 }
 
+/* Stubs temporales */
 void LeeSuperBloque(EXT_SIMPLE_SUPERBLOCK *psup) {
     printf("Inodos libres: %u\n", psup->s_free_inodes_count);
     printf("Bloques libres: %u\n", psup->s_free_blocks_count);
@@ -38,6 +179,20 @@ void LeeSuperBloque(EXT_SIMPLE_SUPERBLOCK *psup) {
     printf("Total bloques: %u\n", psup->s_blocks_count);
     printf("Primer bloque de datos: %u\n", psup->s_first_data_block);
     printf("Tamano de bloque: %u\n", psup->s_block_size);
+}
+
+void Printbytemaps(EXT_BYTE_MAPS *ext_bytemaps) {
+    printf("Bytemap inodos (primeros %d): ", MAX_INODOS);
+    for (int i = 0; i < MAX_INODOS; i++) {
+        printf("%u ", ext_bytemaps->bmap_inodos[i]);
+    }
+    printf("\n");
+
+    printf("Bytemap bloques (primeros %d): ", MAX_BLOQUES_PARTICION);
+    for (int i = 0; i < MAX_BLOQUES_PARTICION; i++) {
+        printf("%u ", ext_bytemaps->bmap_bloques[i]);
+    }
+    printf("\n");
 }
 
 int BuscaFich(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombre) {
@@ -55,6 +210,7 @@ int BuscaFich(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, char *nombre)
     }
     return -1;
 }
+
 void Directorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos) {
     for (int i = 0; i < MAX_FICHEROS; i++) {
         unsigned short n_inodo = directorio[i].dir_inodo;
@@ -101,7 +257,6 @@ int Renombrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
     directorio[idx_ant].dir_nfich[LEN_NFICH - 1] = '\0';
     return 0;
 }
-
 int Imprimir(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
              EXT_DATOS *memdatos, char *nombre) {
     int idx = BuscaFich(directorio, inodos, nombre);
@@ -128,6 +283,8 @@ int Imprimir(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
     printf("\n");
     return 0;
 }
+
+
 
 int Borrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
            EXT_BYTE_MAPS *bytemaps, EXT_SIMPLE_SUPERBLOCK *superbloque,
@@ -161,9 +318,10 @@ int Borrar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
     directorio[idx].dir_inodo = NULL_INODO;
     directorio[idx].dir_nfich[0] = '\0';
 
-    (void)fich; 
+    (void)fich; // Úsalo si tu Grabarinodosydirectorio o guardado lo necesita
     return 0;
 }
+
 
 int Copiar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
            EXT_BYTE_MAPS *bytemaps, EXT_SIMPLE_SUPERBLOCK *superbloque,
@@ -240,65 +398,6 @@ int Copiar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
 
     return 0;
 }
-
-
-static int buscar_inodo_libre_copiar(EXT_BYTE_MAPS *bytemaps) {
-    for (int i = 0; i < MAX_INODOS; i++) {
-        if (bytemaps->bmap_inodos[i] == 0) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-static int buscar_bloque_libre_copiar(EXT_BYTE_MAPS *bytemaps,
-                                       EXT_SIMPLE_SUPERBLOCK *sb) {
-    int max_blq = (sb != NULL) ? (int)(sb->s_blocks_count - PRIM_BLOQUE_DATOS)
-                               : MAX_BLOQUES_DATOS;
-    for (int i = 0; i < max_blq; i++) {
-        if (bytemaps->bmap_bloques[i] == 0) {
-            return i + PRIM_BLOQUE_DATOS;
-        }
-    }
-    return -1;
-}
-
-static int buscar_hueco_dir_copiar(EXT_ENTRADA_DIR *directorio) {
-    for (int i = 0; i < MAX_INODOS; i++) {
-        if (directorio[i].dir_inodo == NULL_INODO ||
-            directorio[i].dir_nfich[0] == '\0') {
-            return i;
-        }
-    }
-    return -1;
-}
-
-
-static void liberar_bloques_parciales_copiar(EXT_BYTE_MAPS *bytemaps,
-                                             EXT_SIMPLE_SUPERBLOCK *sb,
-                                             EXT_SIMPLE_INODE *inodo) {
-    for (int i = 0; i < MAX_NUMS_BLOQUE_INODO; i++) {
-        unsigned short blq = inodo->i_nbloque[i];
-        if (blq != NULL_BLOQUE) {
-            if (blq >= PRIM_BLOQUE_DATOS) {
-                bytemaps->bmap_bloques[blq - PRIM_BLOQUE_DATOS] = 0;
-            } else {
-                bytemaps->bmap_bloques[blq] = 0;
-            }
-            if (sb != NULL) {
-                sb->s_free_blocks_count++;
-            }
-            inodo->i_nbloque[i] = NULL_BLOQUE;
-        }
-    }
-    inodo->size_fichero = 0;
-}
-
-
-
-
-
-
 void Grabarinodosydirectorio(EXT_ENTRADA_DIR *directorio,
                              EXT_BLQ_INODOS *inodos, FILE *fich) {
     if (fich == NULL || directorio == NULL || inodos == NULL) {
@@ -315,6 +414,7 @@ void Grabarinodosydirectorio(EXT_ENTRADA_DIR *directorio,
 
     fflush(fich);
 }
+
 
 void GrabarByteMaps(EXT_BYTE_MAPS *bytemaps, FILE *fich) {
     fseek(fich, 1 * SIZE_BLOQUE, SEEK_SET);
@@ -347,94 +447,3 @@ void GrabarDatos(EXT_DATOS *memdatos, FILE *fich) {
     fflush(fich);
 }
 
-int main()
-{
-	 char *comando[LONGITUD_COMANDO];
-	 char *orden[LONGITUD_COMANDO];
-	 char *argumento1[LONGITUD_COMANDO];
-	 char *argumento2[LONGITUD_COMANDO];
-	 
-	 int i,j;
-	 unsigned long int m;
-     EXT_SIMPLE_SUPERBLOCK ext_superblock;
-     EXT_BYTE_MAPS ext_bytemaps;
-     EXT_BLQ_INODOS ext_blq_inodos;
-     EXT_ENTRADA_DIR directorio[MAX_FICHEROS];
-     EXT_DATOS memdatos[MAX_BLOQUES_DATOS];
-     EXT_DATOS datosfich[MAX_BLOQUES_PARTICION];
-     int entradadir;
-     int grabardatos;
-     FILE *fent;
-     
-     fent = fopen("particion.bin", "r+b");
-    if (fent == NULL) {
-        perror("ERROR: No se pudo abrir particion.bin");
-        return 1;
-    }
-
-    size_t leidos = fread(datosfich, SIZE_BLOQUE, MAX_BLOQUES_PARTICION, fent);
-    if (leidos != MAX_BLOQUES_PARTICION) {
-        fprintf(stderr, "ERROR: Lectura incompleta de particion.bin (%zu/%d bloques)\n",
-                leidos, MAX_BLOQUES_PARTICION);
-        fclose(fent);
-        return 1;
-    }
-     
-     fent = fopen("particion.bin","r+b");
-     fread(&datosfich, SIZE_BLOQUE, MAX_BLOQUES_PARTICION, fent);    
-     
-     
-     memcpy(&ext_superblock,(EXT_SIMPLE_SUPERBLOCK *)&datosfich[0], SIZE_BLOQUE);
-     memcpy(&directorio,(EXT_ENTRADA_DIR *)&datosfich[3], SIZE_BLOQUE);
-     memcpy(&ext_bytemaps,(EXT_BLQ_INODOS *)&datosfich[1], SIZE_BLOQUE);
-     memcpy(&ext_blq_inodos,(EXT_BLQ_INODOS *)&datosfich[2], SIZE_BLOQUE);
-     memcpy(&memdatos,(EXT_DATOS *)&datosfich[4],MAX_BLOQUES_DATOS*SIZE_BLOQUE);
-     
-     // Buce de tratamiento de comandos
-      for (;;) {
-        do {
-            printf(">> ");
-            fflush(stdout);
-            if (fgets(comando, LONGITUD_COMANDO, stdin) == NULL) {
-                printf("\n");
-                strcpy(orden, "salir");
-                break;
-            }
-        } while (ComprobarComando(comando, orden, argumento1, argumento2) != 0);
-
-        if (strcmp(orden, "salir") == 0) {
-            GrabarDatos(memdatos, fent);
-            fclose(fent);
-            return 0;
-        } else if (strcmp(orden, "info") == 0) {
-            LeeSuperBloque(&ext_superblock);
-        } else if (strcmp(orden, "bytemaps") == 0) {
-            Printbytemaps(&ext_bytemaps);
-        } else if (strcmp(orden, "dir") == 0) {
-            Directorio(directorio, &ext_blq_inodos);
-        } else if (strcmp(orden, "rename") == 0) {
-            Renombrar(directorio, &ext_blq_inodos, argumento1, argumento2);
-        } else if (strcmp(orden, "imprimir") == 0) {
-            Imprimir(directorio, &ext_blq_inodos, memdatos, argumento1);
-        } else if (strcmp(orden, "remove") == 0) {
-            Borrar(directorio, &ext_blq_inodos, &ext_bytemaps, &ext_superblock, argumento1, fent);
-            grabardatos = 1;
-        } else if (strcmp(orden, "copy") == 0) {
-            Copiar(directorio, &ext_blq_inodos, &ext_bytemaps, &ext_superblock, memdatos,
-                   argumento1, argumento2, fent);
-            grabardatos = 1;
-        } else {
-            printf("ERROR: Comando ilegal [bytemaps, copy, dir, info, imprimir, rename, remove, salir]\n");
-        }
-
-        if (strcmp(orden, "rename") == 0 || strcmp(orden, "remove") == 0 || strcmp(orden, "copy") == 0) {
-            Grabarinodosydirectorio(directorio, &ext_blq_inodos, fent);
-            GrabarByteMaps(&ext_bytemaps, fent);
-            GrabarSuperBloque(&ext_superblock, fent);
-            if (grabardatos) {
-                GrabarDatos(memdatos, fent);
-                grabardatos = 0;
-            }
-        }
-    }
-}
