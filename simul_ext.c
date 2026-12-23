@@ -398,8 +398,7 @@ int Copiar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
 
     return 0;
 }
-<<<<<<< HEAD
-=======
+
 
 
 static int buscar_inodo_libre_copiar(EXT_BYTE_MAPS *bytemaps) {
