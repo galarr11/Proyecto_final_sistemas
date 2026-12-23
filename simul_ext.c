@@ -398,6 +398,62 @@ int Copiar(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos,
 
     return 0;
 }
+<<<<<<< HEAD
+=======
+
+
+static int buscar_inodo_libre_copiar(EXT_BYTE_MAPS *bytemaps) {
+    for (int i = 0; i < MAX_INODOS; i++) {
+        if (bytemaps->bmap_inodos[i] == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int buscar_bloque_libre_copiar(EXT_BYTE_MAPS *bytemaps,
+                                       EXT_SIMPLE_SUPERBLOCK *sb) {
+    int max_blq = (sb != NULL) ? (int)(sb->s_blocks_count - PRIM_BLOQUE_DATOS)
+                               : MAX_BLOQUES_DATOS;
+    for (int i = 0; i < max_blq; i++) {
+        if (bytemaps->bmap_bloques[i] == 0) {
+            return i + PRIM_BLOQUE_DATOS;
+        }
+    }
+    return -1;
+}
+
+static int buscar_hueco_dir_copiar(EXT_ENTRADA_DIR *directorio) {
+    for (int i = 0; i < MAX_INODOS; i++) {
+        if (directorio[i].dir_inodo == NULL_INODO ||
+            directorio[i].dir_nfich[0] == '\0') {
+            return i;
+        }
+    }
+    return -1;
+}
+
+
+static void liberar_bloques_parciales_copiar(EXT_BYTE_MAPS *bytemaps,
+                                             EXT_SIMPLE_SUPERBLOCK *sb,
+                                             EXT_SIMPLE_INODE *inodo) {
+    for (int i = 0; i < MAX_NUMS_BLOQUE_INODO; i++) {
+        unsigned short blq = inodo->i_nbloque[i];
+        if (blq != NULL_BLOQUE) {
+            if (blq >= PRIM_BLOQUE_DATOS) {
+                bytemaps->bmap_bloques[blq - PRIM_BLOQUE_DATOS] = 0;
+            } else {
+                bytemaps->bmap_bloques[blq] = 0;
+            }
+            if (sb != NULL) {
+                sb->s_free_blocks_count++;
+            }
+            inodo->i_nbloque[i] = NULL_BLOQUE;
+        }
+    }
+    inodo->size_fichero = 0;
+}
+
 void Grabarinodosydirectorio(EXT_ENTRADA_DIR *directorio,
                              EXT_BLQ_INODOS *inodos, FILE *fich) {
     if (fich == NULL || directorio == NULL || inodos == NULL) {
