@@ -299,10 +299,53 @@ static void liberar_bloques_parciales_copiar(EXT_BYTE_MAPS *bytemaps,
 
 
 
-void Grabarinodosydirectorio(EXT_ENTRADA_DIR *directorio, EXT_BLQ_INODOS *inodos, FILE *fich);
-void GrabarByteMaps(EXT_BYTE_MAPS *ext_bytemaps, FILE *fich);
-void GrabarSuperBloque(EXT_SIMPLE_SUPERBLOCK *ext_superblock, FILE *fich);
-void GrabarDatos(EXT_DATOS *memdatos, FILE *fich);
+void Grabarinodosydirectorio(EXT_ENTRADA_DIR *directorio,
+                             EXT_BLQ_INODOS *inodos, FILE *fich) {
+    if (fich == NULL || directorio == NULL || inodos == NULL) {
+        return;
+    }
+
+    /* Bloque de inodos (en simul_ext suele ir en el bloque 2) */
+    fseek(fich, (long)(2 * SIZE_BLOQUE), SEEK_SET);
+    fwrite(inodos, sizeof(EXT_BLQ_INODOS), 1, fich);
+
+    /* Bloque de directorio (justo después de los inodos, bloque 3) */
+    fseek(fich, (long)(3 * SIZE_BLOQUE), SEEK_SET);
+    fwrite(directorio, sizeof(EXT_ENTRADA_DIR), MAX_INODOS, fich);
+
+    fflush(fich);
+}
+
+void GrabarByteMaps(EXT_BYTE_MAPS *bytemaps, FILE *fich) {
+    fseek(fich, 1 * SIZE_BLOQUE, SEEK_SET);
+    fwrite(bytemaps, sizeof(EXT_BYTE_MAPS), 1, fich);
+}
+
+void GrabarSuperBloque(EXT_SIMPLE_SUPERBLOCK *sb, FILE *fich) {
+    fseek(fich, 0 * SIZE_BLOQUE, SEEK_SET);
+    fwrite(sb, sizeof(EXT_SIMPLE_SUPERBLOCK), 1, fich);
+}
+
+void GrabarTodo(EXT_SIMPLE_SUPERBLOCK *sb, EXT_BYTE_MAPS *bytemaps,
+                EXT_BLQ_INODOS *inodos, EXT_ENTRADA_DIR *directorio,
+                FILE *fich) {
+    if (fich == NULL) {
+        return;
+    }
+    GrabarSuperBloque(sb, fich);
+    GrabarByteMaps(bytemaps, fich);
+    Grabarinodosydirectorio(directorio, inodos, fich);
+    fflush(fich);
+}
+
+void GrabarDatos(EXT_DATOS *memdatos, FILE *fich) {
+    if (fich == NULL || memdatos == NULL) {
+        return;
+    }
+    fseek(fich, PRIM_BLOQUE_DATOS * SIZE_BLOQUE, SEEK_SET);
+    fwrite(memdatos, SIZE_BLOQUE, MAX_BLOQUES_DATOS, fich);
+    fflush(fich);
+}
 
 int main()
 {
